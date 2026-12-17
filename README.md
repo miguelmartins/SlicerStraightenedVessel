@@ -4,9 +4,9 @@ Explore a coronary artery from its starting point to a branch tip. Open a 3D ves
 
 **[Download the plugin ZIP](https://github.com/miguelmartins/SlicerStraightenedVessel/releases/download/v1.0.0/StraightenedVessel-1.0.0.zip)** · [Illustrated setup guide (PDF)](https://github.com/miguelmartins/SlicerStraightenedVessel/releases/download/v1.0.0/StraightenedVessel-1.0.0-Guide.pdf) · [Releases](https://github.com/miguelmartins/SlicerStraightenedVessel/releases)
 
-![Synthetic example with four linked slices, two radius curves and the selected path on a 3D tree](guide/demo.png)
+![ImageCAS-X case 114 in Straightened Vessel, with a straightened left coronary artery, four cross-sections, a radius plot and the selected path in 3D](guide/imagecas-x-114.png)
 
-*The built-in demo generates two vessel trees on your computer. At C the orange comparison mask narrows inside the blue outline. The example contains no patient data.*
+*ImageCAS-X case 114. The plugin traced a 170 mm path through the left coronary tree from the segmentation mask. The pink marker links cross-section B to the same position, 61 mm along the path, in the straightened view, radius plot and 3D tree.*
 
 ## Install
 
@@ -16,7 +16,7 @@ Use the same ZIP on Windows, macOS or Linux. The plugin uses the Python packages
 2. Extract **StraightenedVessel-1.0.0.zip** somewhere permanent, such as Documents. Keep the extracted folder intact.
 3. Drag the **StraightenedVessel** folder containing `StraightenedVessel.py` into Slicer's main window. Select **Add Python scripted modules to the application** if prompted and click **OK**.
 4. Keep **StraightenedVessel** and **Additional module paths** checked. Leave **Enable developer mode** off, then click **Yes**.
-5. In the **Modules** menu, choose **Cardiac → Straightened Vessel**. Click **Try synthetic demo**.
+5. In the **Modules** menu, choose **Cardiac → Straightened Vessel**. Click **Try synthetic demo** to explore generated vessels without downloading a dataset.
 
 If dragging the folder does nothing, add it under **Edit → Application Settings → Modules → Additional module paths** and restart Slicer. See [Slicer's module installation instructions](https://slicer.readthedocs.io/en/v5.12.0/developer_guide/extensions.html#run-slicer-with-your-custom-modules).
 
@@ -44,6 +44,13 @@ Use a vessel-only mask. The plugin traces the mask and does not segment a CT aut
 Blue and orange show the mask outlines and the radius of a circle with the same cross-sectional area. Green shows the estimated distance from the centerline to the primary mask boundary. Branches can increase the apparent radius, and gaps up to 5 mm may be bridged when tracing a path. The long view stretches across the vessel to fill the window.
 
 **For research use only.** Automatic start points and tree labels assume coronary anatomy. Inspect the path, any bridged gaps and alignment before interpreting the plot.
+
+## Example image credits
+
+The case 114 figure is a straightened reformation and 3D rendering created in 3D Slicer from two public datasets.
+
+- CT scan from [ImageCAS](https://www.kaggle.com/datasets/xiaoweixumedicalai/imagecas) by Zeng et al. ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)).
+- Coronary segmentation from [ImageCAS-X v3](https://doi.org/10.5281/zenodo.23894668) by Kit Mills Bransby and Rasmus Reinhold Paulsen ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
 ## Development
 
