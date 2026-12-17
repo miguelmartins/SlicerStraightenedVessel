@@ -15,8 +15,9 @@ MODULE_FILES = (
     "StraightenedVesselLib/__init__.py",
     "StraightenedVesselLib/geometry.py",
     "StraightenedVesselLib/demo.py",
+    "StraightenedVesselLib/editing.py",
 )
-GUIDE_FILES = ("START HERE.html", "guide/install.png", "guide/demo.png")
+GUIDE_FILES = ("START HERE.html", "guide/install.png", "guide/demo.png", "guide/editor.png")
 
 
 def build():

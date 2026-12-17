@@ -13,7 +13,7 @@ from slicer.ScriptedLoadableModule import (ScriptedLoadableModule, ScriptedLoada
                                            ScriptedLoadableModuleTest, ScriptedLoadableModuleWidget)
 from slicer.util import VTKObservationMixin
 
-from StraightenedVesselLib import __version__, demo, geometry
+from StraightenedVesselLib import __version__, demo, editing, geometry
 
 # The colours of the notebook's dark figures.
 MASK_COLOR, SECOND_COLOR, RADIUS_COLOR = "#3987e5", "#d95926", "#199e70"
@@ -23,14 +23,20 @@ IMAGE_WINDOW = (-200, 800)  # HU
 SECTIONS = {"A": ("#f2c14e", 0.08), "B": ("#e87ba4", 0.30), "C": ("#9085e9", 0.55), "D": ("#e6e6e6", 0.80)}
 
 LAYOUT_ID = 7816  # any number no other layout uses
+EDIT_LAYOUT_ID = 7817
 
 
-def _slice_xml(name, label, color):
+def _slice_xml(name, label, color, group=LAYOUT_ID):
     return f"""<view class="vtkMRMLSliceNode" singletontag="Straight{name}">
       <property name="orientation" action="default">Axial</property>
       <property name="viewlabel" action="default">{label}</property>
       <property name="viewcolor" action="default">{color}</property>
-      <property name="viewgroup" action="default">{LAYOUT_ID}</property></view>"""
+      <property name="viewgroup" action="default">{group}</property></view>"""
+
+
+EDIT_LAYOUT = '<layout type="grid" rows="2" columns="2">' + "".join(
+    f'<item row="{i // 2}" column="{i % 2}">{_slice_xml("Edit" + name, name, color, EDIT_LAYOUT_ID)}</item>'
+    for i, (name, (color, _)) in enumerate(SECTIONS.items())) + '</layout>'
 
 
 LAYOUT = f"""<layout type="vertical" split="true">
@@ -72,12 +78,13 @@ class StraightenedVessel(ScriptedLoadableModule):
         ScriptedLoadableModule.__init__(self, parent)
         parent.title = _("Straightened Vessel")
         parent.categories = ["Cardiac"]
-        parent.dependencies = []
+        parent.dependencies = ["SegmentEditor"]
         parent.contributors = ["cct-ai-fm-benchmark"]
         parent.helpText = _(
             "Try the synthetic demo, or open a vessel mask and click Straighten. "
             "Scroll over A to D to move each cross-section. Blue shows the main mask, orange the "
-            "comparison and green the estimated centerline radius. For research use only. "
+            "comparison and green the estimated centerline radius. Edit a copy of the primary "
+            "mask in Segment Editor, then return to refresh and save. For research use only. "
             "Version {version}").format(version=__version__)
 
 
@@ -88,6 +95,9 @@ class StraightenedVesselWidget(ScriptedLoadableModuleWidget, VTKObservationMixin
         self.logic = None
         self.picked = None  # the point being placed on the ostium
         self.demoNodes = []
+        self.editSession = None
+        self.returnButton = None
+        self.inputs = None
 
     def setup(self):
         ScriptedLoadableModuleWidget.setup(self)
@@ -143,6 +153,12 @@ class StraightenedVesselWidget(ScriptedLoadableModuleWidget, VTKObservationMixin
         self.ostiumButton = qt.QPushButton(_("Pick the ostium in the 3D view"))
         self.ostiumButton.toolTip = _("If the vessel starts at the wrong end, click where it should start.")
         form.addRow(self.ostiumButton)
+        self.editButton = qt.QPushButton(_("Edit mask in Segment Editor"))
+        self.editButton.toolTip = _("Use Paint to add or Erase to remove from a copy of the primary mask at A–D.")
+        form.addRow(self.editButton)
+        self.exportButton = qt.QPushButton(_("Save edited mask..."))
+        self.exportButton.toolTip = _("Save the edited segmentation as a new NIfTI or Slicer segmentation file.")
+        form.addRow(self.exportButton)
         self.saveButton = qt.QPushButton(_("Save the view as an image..."))
         form.addRow(self.saveButton)
         self.status = qt.QLabel()
@@ -154,8 +170,12 @@ class StraightenedVesselWidget(ScriptedLoadableModuleWidget, VTKObservationMixin
         self.treeBox.connect("activated(int)", self.onTree)
         self.branchBox.connect("activated(int)", self.onBranch)
         self.ostiumButton.connect("clicked()", self.onPickOstium)
+        self.editButton.connect("clicked()", self.onEdit)
+        self.exportButton.connect("clicked()", self.onExport)
         self.saveButton.connect("clicked()", self.onSave)
         self.maskSelector.connect("currentNodeChanged(vtkMRMLNode*)", self.onMaskChanged)
+        for selector in (self.imageSelector, self.secondSelector):
+            selector.connect("currentNodeChanged(vtkMRMLNode*)", self._updateButtons)
         self.addObserver(slicer.mrmlScene, slicer.mrmlScene.EndCloseEvent, self.onSceneClosed)
         self._updateButtons()
 
@@ -180,10 +200,15 @@ class StraightenedVesselWidget(ScriptedLoadableModuleWidget, VTKObservationMixin
         return selector
 
     def cleanup(self):
+        self._endEdit()
+        if self.returnButton:
+            self.returnButton.deleteLater()
         self.removeObservers()
         self.logic.close()
 
     def onSceneClosed(self, caller, event):
+        self._endEdit()
+        self.inputs = None
         self.logic.forget()
         self.picked = None
         self.demoNodes.clear()
@@ -192,14 +217,20 @@ class StraightenedVesselWidget(ScriptedLoadableModuleWidget, VTKObservationMixin
         self.status.text = ""
         self._updateButtons()
 
-    def _updateButtons(self):
+    def _selection(self):
+        return tuple(selector.currentNode() for selector in
+                     (self.maskSelector, self.imageSelector, self.secondSelector))
+
+    def _updateButtons(self, *_args):
         self.applyButton.enabled = self.maskSelector.currentNode() is not None
+        self.editButton.enabled = self.logic.shown is not None and self.inputs == self._selection()
+        self.exportButton.enabled = editing.is_copy(self.maskSelector.currentNode())
         for widget in (self.treeBox, self.branchBox, self.ostiumButton, self.saveButton):
-            widget.enabled = bool(self.logic.trees)
+            widget.enabled = bool(self.logic.trees) and self.logic.previewValid
 
     def onMaskChanged(self, node):
         # Switching to a real mask should never silently overlay synthetic data.
-        if node not in self.demoNodes:
+        if node not in self.demoNodes and not (node and node.GetNodeReference(editing.ORIGINAL) in self.demoNodes):
             for selector in (self.imageSelector, self.secondSelector):
                 if selector.currentNode() in self.demoNodes:
                     selector.setCurrentNode(None)
@@ -265,24 +296,26 @@ class StraightenedVesselWidget(ScriptedLoadableModuleWidget, VTKObservationMixin
         for selector, node in ((self.maskSelector, mask), (self.imageSelector, image), (self.secondSelector, second)):
             selector.setCurrentNode(node)
         self.logic.setInputs(mask, image, second)
+        self.inputs = (mask, image, second)
         self._listTrees(0)
 
-    def _listTrees(self, tree):
-        """Fill both lists, and show the longest path of one tree."""
+    def _listTrees(self, tree, branch=0):
+        """Fill both lists and show a path, defaulting to the longest one."""
         self.treeBox.clear()
         for item in self.logic.trees:
             count = len(item.branches)
             self.treeBox.addItem(f"{item.name} ({count} {'path' if count == 1 else 'paths'})")
         self.treeBox.setCurrentIndex(tree)
-        self.onTree(tree)
+        self.onTree(tree, branch)
         self._updateButtons()
 
-    def onTree(self, index):
+    def onTree(self, index, branch=0):
         tree = self.logic.trees[index]
         self.branchBox.clear()
         for i, path in enumerate(tree.branches):
             self.branchBox.addItem(f"to tip {i + 1}, {geometry.centerline(tree, path)[0][-1]:.0f} mm")
-        self.onBranch(0)
+        self.branchBox.setCurrentIndex(branch)
+        self.onBranch(branch)
 
     def onBranch(self, index):
         with slicer.util.tryWithErrorDisplay(_("Could not straighten this path."), waitCursor=True):
@@ -315,6 +348,107 @@ class StraightenedVesselWidget(ScriptedLoadableModuleWidget, VTKObservationMixin
             slicer.mrmlScene.RemoveNode(self.picked)
             self.picked = None
 
+    def onEdit(self):
+        with slicer.util.tryWithErrorDisplay(_("Could not open Segment Editor."), waitCursor=True):
+            mask, image, second = self.inputs
+            if any(n and n.GetParentTransformNode() for n in self.inputs):
+                raise ValueError("Harden the input transforms in Slicer before editing.")
+            self._dropPicked()
+            work = editing.working_copy(mask)
+            source = image if image else self.logic.editBackground()
+            offsets = {name: marker.GetTable().GetValue(0, 0).ToDouble()
+                       for name, marker in self.logic.markers.items()}
+            # Hide any original segmentation overlay while painting its independent copy.
+            hidden = []
+            for other in (work.GetNodeReference(editing.ORIGINAL), second):
+                if other and other.IsA("vtkMRMLSegmentationNode") and other.GetDisplayVisibility():
+                    hidden.append(other)
+                    other.SetDisplayVisibility(False)
+            self.editSession = work, offsets, hidden
+            self.logic.removeObservers()
+            try:
+                self.logic._showLayout(EDIT_LAYOUT_ID, EDIT_LAYOUT)
+                slicer.util.selectModule("SegmentEditor")
+                panel = slicer.modules.SegmentEditorWidget
+                if self.returnButton is None:
+                    self.returnButton = qt.QPushButton(_("Return to Straightened Vessel"))
+                    self.returnButton.connect("clicked()", lambda: slicer.util.selectModule("StraightenedVessel"))
+                    panel.layout.insertWidget(0, self.returnButton)
+                self.returnButton.show()
+                editor = panel.editor
+                editor.setSegmentationNode(work)
+                editor.setSourceVolumeNode(source)
+                if not editor.currentSegmentID() and work.GetSegmentation().GetNumberOfSegments():
+                    editor.setCurrentSegmentID(work.GetSegmentation().GetNthSegmentID(0))
+                work.SetDisplayVisibility(True)
+                slicer.app.processEvents()
+                self.logic.placeEditSlices(source, offsets)
+            except Exception:
+                self._endEdit()
+                slicer.util.selectModule("StraightenedVessel")
+                self.logic.showPath(*self.logic.shown)
+                raise
+
+    def _endEdit(self):
+        if self.editSession is None:
+            return
+        work, _, hidden = self.editSession
+        self.editSession = None
+        if self.returnButton:
+            self.returnButton.hide()
+        if work.GetScene():
+            work.SetDisplayVisibility(False)
+        for node in hidden:
+            if node.GetScene():
+                node.SetDisplayVisibility(True)
+
+    def enter(self):
+        """Return button and Slicer's own module history both pass through here."""
+        if self.editSession is None:
+            return
+        work, offsets, _hidden = self.editSession
+        self._endEdit()
+        if not work.GetScene():
+            self.logic.showPath(*self.logic.shown)
+            return
+        self.maskSelector.setCurrentNode(work)
+        self.inputs = self._selection()
+        self.logic.previewValid = False
+        self._updateButtons()
+        with slicer.util.tryWithErrorDisplay(
+                _("Could not retrace the edited mask. The copy is still available to edit or save."),
+                waitCursor=True):
+            logic = self.logic
+            treeIndex, branch = logic.shown
+            tree = logic.trees[treeIndex]
+            start = tree.points[tree.root]
+            tip = tree.points[tree.branches[branch][-1]]
+            self.status.text = _("Preview out of date. Edit the mask or select another mask and click Straighten.")
+            logic.setInputs(*self.inputs)
+            # Tree order and branch lengths can change after painting.
+            index = min(range(len(logic.trees)), key=lambda i: logic.trees[i].nearest(start)[0])
+            tree = logic.trees[index]
+            distance, voxel = tree.nearest(start)
+            if distance <= geometry.MAX_GAP and voxel != tree.root:
+                tree.set_root(voxel)
+            branch = min(range(len(tree.branches)),
+                         key=lambda i: np.linalg.norm(tree.points[tree.branches[i][-1]] - tip))
+            self._listTrees(index, branch)
+            for name, offset in offsets.items():
+                logic._sliceWidget(name).mrmlSliceNode().SetSliceOffset(min(offset, logic.line[0][-1]))
+
+    def onExport(self):
+        node = self.maskSelector.currentNode()
+        path = qt.QFileDialog.getSaveFileName(
+            slicer.util.mainWindow(), _("Save edited mask"), node.GetName() + ".nii.gz",
+            _("Vessel mask (*.nii.gz *.nii *.seg.nrrd)"))
+        if path:
+            with slicer.util.tryWithErrorDisplay(_("Could not save the edited mask."), waitCursor=True):
+                if not Path(path).suffix:
+                    path += ".nii.gz"
+                editing.save_copy(node, path)
+                self.status.text = _("Saved edited mask to ") + path
+
     def onSave(self):
         path = qt.QFileDialog.getSaveFileName(slicer.util.mainWindow(), _("Save the view"),
                                               "straightened.png", _("Images (*.png)"))
@@ -326,6 +460,8 @@ class StraightenedVesselWidget(ScriptedLoadableModuleWidget, VTKObservationMixin
 def load(path, isMask, reuse=False):
     """Load masks as label maps. Reopening a case can reuse its volumes in this scene."""
     path = os.path.abspath(path)
+    if isMask and path.lower().endswith(".seg.nrrd"):
+        return slicer.util.loadSegmentation(path, {"show": False})
     if reuse:
         kind = "vtkMRMLLabelMapVolumeNode" if isMask else "vtkMRMLScalarVolumeNode"
         for node in slicer.util.getNodesByClass(kind):
@@ -357,6 +493,7 @@ class StraightenedVesselLogic(ScriptedLoadableModuleLogic, VTKObservationMixin):
         self.trees, self.volumes = [], {}  # volumes: name -> (array (i, j, k), affine)
         self.caseNodes, self.pathNodes = [], []
         self.shown = None  # (tree, path) on display
+        self.previewValid = False
         self.frame = True  # whether the 3D camera still has to be pointed at the mask
         self.line = None  # (distance, points, u, v) of its centerline
         self.profiles = {}  # name -> radius (mm) at each distance
@@ -456,6 +593,7 @@ class StraightenedVesselLogic(ScriptedLoadableModuleLogic, VTKObservationMixin):
         self._placeSlices(background)
         if self.frame:
             self._frameTree()
+        self.previewValid = True
 
     def summary(self) -> str:
         """What is shown, and what the reader should know about how it was found."""
@@ -522,6 +660,7 @@ class StraightenedVesselLogic(ScriptedLoadableModuleLogic, VTKObservationMixin):
 
     def _segmentation(self, nodes, name, reference, masks):
         node = self._add(nodes, "vtkMRMLSegmentationNode", name)
+        node.SetHideFromEditors(True)  # disposable overlays must never become editing targets
         node.CreateDefaultDisplayNodes()
         node.SetReferenceImageGeometryParameterFromVolumeNode(reference)
         for key, mask in masks.items():
@@ -531,12 +670,12 @@ class StraightenedVesselLogic(ScriptedLoadableModuleLogic, VTKObservationMixin):
                 np.ascontiguousarray(mask.transpose(2, 1, 0)).astype(np.uint8), node, segment, reference)
         return node
 
-    def _showLayout(self):
+    def _showLayout(self, layoutID=LAYOUT_ID, layout=LAYOUT):
         manager = slicer.app.layoutManager()
         node = manager.layoutLogic().GetLayoutNode()
-        if not node.IsLayoutDescription(LAYOUT_ID):
-            node.AddLayoutDescription(LAYOUT_ID, LAYOUT)
-        manager.setLayout(LAYOUT_ID)
+        if not node.IsLayoutDescription(layoutID):
+            node.AddLayoutDescription(layoutID, layout)
+        manager.setLayout(layoutID)
         slicer.app.processEvents()  # the views get their size, which _placeSlices needs
 
     def _showStraightened(self, straight):
@@ -677,6 +816,36 @@ class StraightenedVesselLogic(ScriptedLoadableModuleLogic, VTKObservationMixin):
         series.SetColor(_rgb(color))
         chart.AddAndObservePlotSeriesNodeID(series.GetID())
 
+    def editBackground(self):
+        """Segment Editor needs a scalar source. Discard this snapshot when we refresh."""
+        mask, affine = self.volumes["mask"]
+        source = self._volume("vtkMRMLScalarVolumeNode", "Mask before editing",
+                              mask.astype(np.uint8), affine, self.caseNodes)
+        source.GetDisplayNode().SetAutoWindowLevel(False)
+        source.GetDisplayNode().SetWindowLevelMinMax(0, 4)
+        return source
+
+    def placeEditSlices(self, source, offsets):
+        """Show the same cross-sections as A–D, this time in the original RAS coordinate system."""
+        _, points, u, v = self.line
+        for name, offset in offsets.items():
+            widget = self._sliceWidget("Edit" + name)
+            composite = widget.mrmlSliceCompositeNode()
+            composite.SetBackgroundVolumeID(source.GetID())
+            composite.SetForegroundVolumeID(None)
+            composite.SetLabelVolumeID(None)
+            i = int(np.rint(offset / geometry.STEP))  # same plane as the 3D ring in _follow
+            matrix = np.eye(4)
+            matrix[:3, :3] = np.column_stack((u[i], v[i], np.cross(u[i], v[i])))
+            matrix[:3, 3] = points[i]
+            node = widget.mrmlSliceNode()
+            node.GetSliceToRAS().DeepCopy(slicer.util.vtkMatrixFromArray(matrix))
+            node.UpdateMatrices()
+            width, height = node.GetDimensions()[:2]
+            scale = 2 * geometry.HALF_WIDTH / max(1, min(width, height))
+            node.SetFieldOfView(scale * width, scale * height, min(source.GetSpacing()))
+            node.SetXYZOrigin(0, 0, 0)
+
     def _placeSlices(self, background):
         """Point the slice views at the straightened vessel, and follow the cross-sections."""
         self.sizes = {}  # view name -> its size in pixels, to notice when it changes
@@ -712,6 +881,8 @@ class StraightenedVesselLogic(ScriptedLoadableModuleLogic, VTKObservationMixin):
 
     def _fit(self, name):
         """Fit a slice view to the straightened vessel."""
+        if slicer.app.layoutManager().layout != LAYOUT_ID:
+            return
         node = self._sliceWidget(name).mrmlSliceNode()
         width, height = size = node.GetDimensions()[:2]
         self.sizes[name] = size
@@ -798,10 +969,77 @@ class StraightenedVesselTest(ScriptedLoadableModuleTest):
         self.assertAlmostEqual(logic.line[0][-1], 98.5, delta=2)
         c = round(len(logic.line[0]) * SECTIONS["C"][1])
         self.assertGreater(logic.profiles["mask"][c] - logic.profiles["second"][c], 0.4)
+        self._testEdit(widget)
         widget.maskSelector.setCurrentNode(node)
         self.assertIsNone(widget.imageSelector.currentNode())
         self.assertIsNone(widget.secondSelector.currentNode())
         self.delayDisplay("Test passed")
+
+    def _testEdit(self, widget):
+        """Exercise both brushes, undo, the refreshed preview and the exported label map."""
+        import tempfile
+
+        mask, image, comparison = widget.demoNodes
+        original = slicer.util.arrayFromVolume(mask).copy()
+        logic = widget.logic
+        logic._sliceWidget("B").mrmlSliceNode().SetSliceOffset(35)
+        center = logic.line[1][round(35 / geometry.STEP)]
+        widget.onEdit()
+        editor = slicer.modules.SegmentEditorWidget.editor
+        work = editor.segmentationNode()
+        self.assertTrue(editing.is_copy(work))
+        self.assertEqual(editor.sourceVolumeNode(), image)
+        view = logic._sliceWidget("EditB")
+        matrix = slicer.util.arrayFromVTKMatrix(view.mrmlSliceNode().GetSliceToRAS())
+        np.testing.assert_allclose(matrix[:3, 3], center)
+        interactor = view.sliceView().interactor()
+
+        def stroke(effect, start, end):
+            editor.setActiveEffectByName(effect)
+            slicer.app.processEvents()
+            width, height = interactor.GetSize()
+            pixels = min(width, height) / (2 * geometry.HALF_WIDTH)
+            for event, distance in (("MouseMoveEvent", start), ("LeftButtonPressEvent", start),
+                                    ("MouseMoveEvent", end), ("LeftButtonReleaseEvent", end)):
+                interactor.SetEventInformation(width // 2 + round(distance * pixels), height // 2, 0, 0)
+                interactor.InvokeEvent(event)
+                slicer.app.processEvents()
+            return logic._read(work, True)[0].T
+
+        self.assertLess(stroke("Erase", 0, 0).sum(), original.sum())
+        editor.undo()
+        np.testing.assert_array_equal(logic._read(work, True)[0].T, original)
+        edited = stroke("Paint", 1.7, 2.7)
+        self.assertGreater(edited.sum(), original.sum())
+        self.assertTrue(np.all(edited >= original))
+        widget.returnButton.click()
+        self.assertEqual(widget._selection(), (work, image, comparison))
+        self.assertTrue(widget.exportButton.enabled)
+        self.assertAlmostEqual(logic._sliceWidget("B").mrmlSliceNode().GetSliceOffset(), 35)
+        np.testing.assert_array_equal(logic.volumes["mask"][0].T, edited)
+        np.testing.assert_array_equal(slicer.util.arrayFromVolume(mask), original)
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "edited.nii.gz")
+            editing.save_copy(work, path)
+            saved = load(path, True)
+            np.testing.assert_array_equal(slicer.util.arrayFromVolume(saved), edited)
+            slicer.mrmlScene.RemoveNode(saved)
+
+            # Imported vessel labels are often sparse. An unchanged round trip must keep them.
+            labels = original.copy() * 2
+            labels[:len(labels) // 2] *= 6
+            nodes = []
+            sparse = logic._volume("vtkMRMLLabelMapVolumeNode", "Sparse labels", labels.T,
+                                   logic.volumes["mask"][1], nodes)
+            copy = editing.working_copy(sparse)
+            path = str(Path(folder) / "labels.nii.gz")
+            editing.save_copy(copy, path)
+            saved = load(path, True)
+            np.testing.assert_array_equal(slicer.util.arrayFromVolume(saved), labels)
+            logic._remove([saved, copy, *nodes])
+        widget.onEdit()
+        self.assertEqual(editor.segmentationNode(), work)
+        slicer.util.selectModule("StraightenedVessel")
 
 
 def _polyline(points):

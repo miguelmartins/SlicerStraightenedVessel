@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Straightened Vessel · Installation and first use</title>
+<title>Straightened Vessel 1.1 · Installation, exploration and editing</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:0 32px 32px;max-width:1000px;color:#192f45;background:white;font:16px/1.49 system-ui,sans-serif}
@@ -31,7 +31,7 @@ section+section{margin-top:42px}
 <body>
 <section>
 <header><span>3D Slicer &nbsp; / &nbsp; Cardiac</span><span>01 &nbsp; Installation</span></header>
-<h1>Straightened Vessel</h1>
+<h1>Straightened Vessel 1.1</h1>
 <p>Explore a vessel from its starting point to a branch tip. A segmentation mask is enough.
 Add a matching CT for context or a second mask to compare two segmentations.</p>
 <h2>Install once</h2>
@@ -51,7 +51,7 @@ Tested with Slicer 5.12.4 on Linux.</p>
 <aside><strong>Check your installation.</strong> Click <b>Try synthetic demo</b>. Look for a long vessel across the top and four views labelled A–D. The example is generated on your computer. It contains no patient scans.</aside>
 <h2>If dragging the folder does nothing</h2>
 <p>Open <b>Application Settings → Modules</b> from Slicer's Edit menu. Under <b>Additional module paths</b>, add the folder containing <code>StraightenedVessel.py</code>. Restart Slicer and search for <b>Straightened Vessel</b> with the magnifying glass in the toolbar.</p>
-<p><strong>Update or remove.</strong> Close Slicer before replacing the plugin files in the same folder. To uninstall, remove that folder from <b>Additional module paths</b> and restart Slicer.</p>
+<p><strong>Upgrading from 1.0?</strong> Close Slicer. Replace the old <code>StraightenedVessel</code> folder with the newly extracted one in the same location. Restart Slicer and look for <b>Edit mask in Segment Editor</b> under <b>Vessel</b>.</p>
 <footer><span>Research use only</span><a href="https://slicer.readthedocs.io/en/v5.12.0/developer_guide/extensions.html#run-slicer-with-your-custom-modules">Slicer module installation guide</a></footer>
 </section>
 <section>
@@ -68,14 +68,32 @@ Tested with Slicer 5.12.4 on Linux.</p>
 <div>
 <h3>Open your own data</h3>
 <ol>
-<li>Under <b>Inputs</b>, click <b>Open...</b> next to <b>Mask</b>. Choose a 3D vessel segmentation (<code>.nii.gz</code> or <code>.nii</code>). All positive labels are combined.</li>
+<li>Under <b>Inputs</b>, click <b>Open...</b> next to <b>Mask</b>. Choose a vessel mask (<code>.nii.gz</code>, <code>.nii</code> or <code>.seg.nrrd</code>). The preview combines all positive labels.</li>
 <li>Optionally choose a matching <b>CT</b> and a second mask under <b>Compare with</b>. All inputs must align in the same physical space. Set unused fields to <b>None</b>.</li>
-<li>Click <b>Straighten</b>. Use <b>Save the view as an image...</b> to export a PNG.</li>
+<li>Click <b>Straighten</b>. To edit the mask, continue to page 3. Use <b>Save the view as an image...</b> for a PNG screenshot.</li>
 </ol>
 </div>
 </div>
 <aside><strong>Working with ImageCAS-X?</strong> Expand <b>ImageCAS-X</b> and click <b>Choose datasets folder...</b> Select the parent of <code>imagecas_extracted</code> and <code>imagecasx_extracted</code>. Pick a matched case and click <b>Open case</b>. This section is optional.</aside>
-<footer><span>For research use only. Check automatic paths and mask alignment.</span><span>2 / 2</span></footer>
+<footer><span>For research use only. Check automatic paths and mask alignment.</span><span>2 / 3</span></footer>
+</section>
+<section>
+<header><span>Straightened Vessel</span><span>03 &nbsp; Segment Editor</span></header>
+<h2>Edit a copy of the vessel mask</h2>
+<p>The long strip is a preview. Paint on the original 3D grid in four views centered on A–D.</p>
+<ol>
+<li><b>Find the spot.</b> In Straightened Vessel, pick a path. Scroll over pink <b>B</b> to place its marker at 35 mm in the demo. Under <b>Vessel</b>, click <b>Edit mask in Segment Editor</b>. If the button is gray, click <b>Straighten</b> first.</li>
+<li><b>Check the selection.</b> Look for <b>(edit)</b> and click <b>Label 1</b> in the demo. Match colors for other masks. On ImageCAS-X case 114, B at 61 mm on the first left path is <b>Label 2</b>.</li>
+</ol>
+<figure><img src="guide/editor.png" alt="Segment Editor with the return button above the working copy, Label 1 selected, Paint active and four cross-sections"><figcaption>In B (top right), the green label extends to the right after one practice stroke with Paint.</figcaption></figure>
+<ol start="3">
+<li><b>Add to the mask.</b> Hover over the icons to find <b>Paint</b>. Set a small <b>Diameter</b>. Start inside the green area in B and drag out past its edge. The green <b>+ Add</b> button creates a separate segment.</li>
+<li><b>Remove excess.</b> Brush with <b>Erase</b>. Press <b>Z</b> to undo or <b>Y</b> to redo. Check <b>Masking → Modify other segments</b> before painting near another label. <b>Overwrite all</b> can replace it.</li>
+<li><b>Review.</b> Click <b>Return to Straightened Vessel</b> at the top left. Check the refreshed path and blue outline. Click <b>Edit mask in Segment Editor</b> again to continue on the same copy.</li>
+<li><b>Save before closing.</b> Click <b>Save edited mask...</b> and type a new name like <code>edit.nii.gz</code>. Use <code>edit.seg.nrrd</code> to keep Slicer names, colors or overlaps. Reopen with <b>Mask → Open...</b></li>
+</ol>
+<aside><strong>Which mask changes?</strong> Only the working copy of <b>Mask</b>. Your original and <b>Compare with</b> stay intact. With no CT, the gray background shows the starting mask. Watch the colored overlay for your changes.</aside>
+<footer><a href="https://slicer.readthedocs.io/en/v5.12.0/user_guide/modules/segmenteditor.html">Slicer Segment Editor guide</a><span>3 / 3</span></footer>
 </section>
 </body>
 </html>
