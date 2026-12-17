@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Straightened Vessel · Installation and first use</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:0 32px 32px;max-width:1000px;color:#192f45;background:white;font:16px/1.49 system-ui,sans-serif}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 0;color:#15675e;border-bottom:1px solid #b6d3d0;font-weight:650;font-size:.86em}
+footer{border:0;border-top:1px solid #b6d3d0;margin-top:22px}
+header span:first-child{text-transform:uppercase;letter-spacing:.12em}
+h1,h2,h3{line-height:1.16;letter-spacing:-.025em;margin:.75em 0 .4em}
+h1{font-size:2.55em} h2{font-size:1.56em} h3{font-size:1.12em}
+p{margin:.5em 0 .85em} a{color:#056466;text-underline-offset:.18em}
+ol{padding-left:1.5em;margin:.6em 0} li{padding-left:.24em;margin-bottom:.62em}
+li::marker{font-weight:bold;color:#126557}
+code{font-size:.92em;overflow-wrap:anywhere}
+.setup{display:grid;grid-template-columns:1fr min(39%,324px);align-items:center;gap:26px;margin:6px 0}
+figure{margin:1em 0} img{max-width:100%;height:auto;display:block;margin:auto;border:1px solid #d5dedf;border-radius:4px}
+figcaption{font-size:.88em;color:#496175;margin-top:.5em}
+aside{background:#edf6f5;border-left:4px solid #178578;padding:12px 18px;margin:18px 0}
+aside strong{color:#0a6056}
+section+section{margin-top:42px}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+@media screen and (max-width:700px){body{padding:0 18px 16px}.setup,.columns{display:block}h1{font-size:2em}header{flex-wrap:wrap}}
+@page{size:A4;margin:13mm 16mm}
+@media print{body{padding:0;font:10.4pt/1.41 Arial,sans-serif}section+section{break-before:page;margin-top:0}header,footer{padding:9px 0}figure,aside,.columns{break-inside:avoid}aside{margin:12px 0}header{border-top:3px solid #15675e}.setup{grid-template-columns:1fr 34%}img{max-height:106mm}a{color:inherit}}
+</style>
+</head>
+<body>
+<section>
+<header><span>3D Slicer &nbsp; / &nbsp; Cardiac</span><span>01 &nbsp; Installation</span></header>
+<h1>Straightened Vessel</h1>
+<p>Explore a vessel from its starting point to a branch tip. A segmentation mask is enough.
+Add a matching CT for context or a second mask to compare two segmentations.</p>
+<h2>Install once</h2>
+<p>Use the same ZIP on Windows, macOS or Linux. The plugin runs inside
+<a href="https://download.slicer.org/">3D Slicer</a> using its bundled Python packages.
+Tested with Slicer 5.12.4 on Linux.</p>
+<div class="setup">
+<ol>
+<li><strong>Install and open 3D Slicer.</strong> Get the stable desktop release from <a href="https://download.slicer.org/">download.slicer.org</a> if needed.</li>
+<li><strong>Extract the entire ZIP</strong> into a permanent location such as Documents. Keep <code>StraightenedVessel.py</code> and the <code>StraightenedVesselLib</code> folder together.</li>
+<li><strong>Drag the extracted StraightenedVessel folder</strong> from your file manager into the main Slicer window. Choose <b>Add Python scripted modules to the application</b> if prompted. Click <b>OK</b>.</li>
+<li>Keep <b>StraightenedVessel</b> and <b>Additional module paths</b> checked. Leave <b>Enable developer mode</b> off if shown. Click <b>Yes</b>.</li>
+<li>Open the <b>Modules</b> menu near the top left, often labelled <b>Welcome</b>. Choose <b>Cardiac → Straightened Vessel</b>.</li>
+</ol>
+<figure><img src="guide/install.png" alt="Load dialog with StraightenedVessel and Additional module paths selected"><figcaption>Keep the module path checked so the plugin loads the next time Slicer starts.</figcaption></figure>
+</div>
+<aside><strong>Check your installation.</strong> Click <b>Try synthetic demo</b>. Look for a long vessel across the top and four views labelled A–D. The example is generated on your computer. It contains no patient scans.</aside>
+<h2>If dragging the folder does nothing</h2>
+<p>Open <b>Application Settings → Modules</b> from Slicer's Edit menu. Under <b>Additional module paths</b>, add the folder containing <code>StraightenedVessel.py</code>. Restart Slicer and search for <b>Straightened Vessel</b> with the magnifying glass in the toolbar.</p>
+<p><strong>Update or remove.</strong> Close Slicer before replacing the plugin files in the same folder. To uninstall, remove that folder from <b>Additional module paths</b> and restart Slicer.</p>
+<footer><span>Research use only</span><a href="https://slicer.readthedocs.io/en/v5.12.0/developer_guide/extensions.html#run-slicer-with-your-custom-modules">Slicer module installation guide</a></footer>
+</section>
+<section>
+<header><span>Straightened Vessel</span><span>02 &nbsp; First use</span></header>
+<h2>Follow a vessel through the synthetic demo</h2>
+<figure><img src="guide/demo.png" alt="Slicer showing the straightened path, slices A to D, a radius graph and a 3D tree. The orange mask is smaller than the blue one at C."><figcaption>In the demo the orange mask narrows inside the blue mask at C. The green circle shows the estimated centerline radius. The lower graph shows how the radii change along the path.</figcaption></figure>
+<div class="columns">
+<div>
+<h3>Explore the views</h3>
+<p>Scroll over the image below the purple <b>C</b> bar or drag its slider. The line in the top view and graph moves with the ring in 3D.</p>
+<p>Use <b>Path</b> to follow the other branch. Select <b>Tree → right</b> to change trees. Drag in the 3D view to rotate it.</p>
+<p>Check the estimated start point (ostium). If needed, click <b>Pick the ostium in the 3D view</b> and click the desired start on the vessel.</p>
+</div>
+<div>
+<h3>Open your own data</h3>
+<ol>
+<li>Under <b>Inputs</b>, click <b>Open...</b> next to <b>Mask</b>. Choose a 3D vessel segmentation (<code>.nii.gz</code> or <code>.nii</code>). All positive labels are combined.</li>
+<li>Optionally choose a matching <b>CT</b> and a second mask under <b>Compare with</b>. All inputs must align in the same physical space. Set unused fields to <b>None</b>.</li>
+<li>Click <b>Straighten</b>. Use <b>Save the view as an image...</b> to export a PNG.</li>
+</ol>
+</div>
+</div>
+<aside><strong>Working with ImageCAS-X?</strong> Expand <b>ImageCAS-X</b> and click <b>Choose datasets folder...</b> Select the parent of <code>imagecas_extracted</code> and <code>imagecasx_extracted</code>. Pick a matched case and click <b>Open case</b>. This section is optional.</aside>
+<footer><span>For research use only. Check automatic paths and mask alignment.</span><span>2 / 2</span></footer>
+</section>
+</body>
+</html>

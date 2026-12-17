@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+.DS_Store
+Thumbs.db
+
+# Keep local medical images and Slicer scenes out of the repository.
+datasets/
+*.nii
+*.nii.gz
+*.nrrd
+*.nhdr
+*.dcm
+*.mha
+*.mhd
+*.raw
+*.mrb
+*.mrml
